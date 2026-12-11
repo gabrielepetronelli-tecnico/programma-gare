@@ -2325,6 +2325,17 @@ function generateTournamentSchedule() {
     return minOfDay;
   }
 
+  function getMatchEarliestStartOnDay(m, day) {
+    let req = startM;
+    (m.parentMatchIds || []).forEach(pid => {
+      const pInfo = matchEndMap[pid];
+      if (pInfo && pInfo.day === day) {
+        req = Math.max(req, pInfo.endMin + minRest);
+      }
+    });
+    return req;
+  }
+
   turnBlocks.forEach((block, bIdx) => {
     // If finalsLastDay is enabled and we have >1 days, push SF / 3RD / FINAL to the last day
     if (state.timing.finalsLastDay && days > 1 && block.isFinalStage && currentDay < days) {
@@ -2332,27 +2343,21 @@ function generateTournamentSchedule() {
       cursorMin = startM;
     }
 
-    // Calculate earliest start required by parent matches + minRest
-    let earliestAllowedMin = cursorMin;
-    let maxParentEndSameDay = -1;
-    block.matches.forEach(m => {
-      m.parentMatchIds.forEach(pid => {
-        const pInfo = matchEndMap[pid];
-        if (pInfo && pInfo.day === currentDay) {
-          maxParentEndSameDay = Math.max(maxParentEndSameDay, pInfo.endMin);
-          earliestAllowedMin = Math.max(earliestAllowedMin, pInfo.endMin + minRest);
-        }
-      });
-    });
-
-    // Simulate placing the entire atomic block on currentDay to check if it fits before endM
-    let simCursor = applyLunchSkip(earliestAllowedMin, block.duration);
-    let rem = block.matches.length;
-    while (rem > 0) {
+    // Simulate placing the entire atomic block on currentDay (respecting per-match rest) to check if it fits before endM
+    let simCursor = cursorMin;
+    let simRemaining = [...block.matches];
+    while (simRemaining.length > 0) {
       simCursor = applyLunchSkip(simCursor, block.duration);
+      const readySim = simRemaining.filter(m => getMatchEarliestStartOnDay(m, currentDay) <= simCursor);
+      if (readySim.length === 0) {
+        const nextReady = Math.min(...simRemaining.map(m => getMatchEarliestStartOnDay(m, currentDay)));
+        simCursor = applyLunchSkip(Math.max(simCursor, nextReady), block.duration);
+        continue;
+      }
       const cAvail = getCourtsAvailableAt(simCursor);
-      rem -= cAvail;
-      if (rem > 0) simCursor += block.duration;
+      const placedIds = new Set(readySim.slice(0, cAvail).map(m => m.id));
+      simRemaining = simRemaining.filter(m => !placedIds.has(m.id));
+      if (simRemaining.length > 0) simCursor += block.duration;
     }
     const simFinish = simCursor + block.duration;
 
@@ -2360,30 +2365,37 @@ function generateTournamentSchedule() {
     if (state.timing.atomicTurns && simFinish > endM && currentDay < days) {
       currentDay++;
       cursorMin = startM;
-      earliestAllowedMin = startM;
-      maxParentEndSameDay = -1;
     }
 
-    // Insert visual regulatory rest break row if we pushed cursor forward for rest
-    if (earliestAllowedMin > cursorMin && maxParentEndSameDay > 0) {
-      const gap = earliestAllowedMin - cursorMin;
-      generatedSlots.push({
-        id: `brk_${slotSeq++}`,
-        day: currentDay,
-        startMin: cursorMin,
-        endMin: earliestAllowedMin,
-        duration: gap,
-        isRestBreak: true,
-        breakReason: `Pausa Riposo Regolamentare (+${gap} min per garantire ≥ ${minRest} min prima di: ${block.turnLabel})`
-      });
-      cursorMin = earliestAllowedMin;
-    }
-
-    // Place matches in batches across available courts
-    let idx = 0;
-    while (idx < block.matches.length) {
+    // Place matches in batches across available courts, waiting ONLY when no remaining team in this turn has completed minRest
+    let remaining = [...block.matches];
+    while (remaining.length > 0) {
       cursorMin = applyLunchSkip(cursorMin, block.duration);
+      const ready = remaining.filter(m => getMatchEarliestStartOnDay(m, currentDay) <= cursorMin);
+
+      if (ready.length === 0) {
+        const nextReadyMin = Math.min(...remaining.map(m => getMatchEarliestStartOnDay(m, currentDay)));
+        if (nextReadyMin > cursorMin) {
+          const gap = nextReadyMin - cursorMin;
+          generatedSlots.push({
+            id: `brk_${slotSeq++}`,
+            day: currentDay,
+            startMin: cursorMin,
+            endMin: nextReadyMin,
+            duration: gap,
+            isRestBreak: true,
+            breakReason: `Pausa Riposo Regolamentare (+${gap} min per garantire ≥ ${minRest} min alle squadre in campo in: ${block.turnLabel})`
+          });
+          cursorMin = nextReadyMin;
+        }
+        continue;
+      }
+
       const cAvail = getCourtsAvailableAt(cursorMin);
+      const batch = ready.slice(0, cAvail);
+      const batchIds = new Set(batch.map(m => m.id));
+      remaining = remaining.filter(m => !batchIds.has(m.id));
+
       const slotId = `slot_${slotSeq++}`;
       const slotObj = {
         id: slotId,
@@ -2396,16 +2408,15 @@ function generateTournamentSchedule() {
       };
       generatedSlots.push(slotObj);
 
-      for (let c = 1; c <= cAvail && idx < block.matches.length; c++) {
-        const match = block.matches[idx++];
+      batch.forEach((match, idxC) => {
         match.day = currentDay;
-        match.court = c;
+        match.court = idxC + 1;
         match.slotId = slotId;
         match.startMin = cursorMin;
         match.endMin = cursorMin + block.duration;
         allMatches.push(match);
         matchEndMap[match.id] = { day: currentDay, endMin: match.endMin };
-      }
+      });
 
       cursorMin += block.duration;
     }
