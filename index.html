@@ -663,13 +663,128 @@
     min-width: 185px;
     background: #fff;
   }
+
   .sched-table td.time-cell {
     background: #f8fafc;
     text-align: center;
     vertical-align: middle;
-    min-width: 115px;
-    width: 115px;
+    min-width: 128px;
+    width: 128px;
+    cursor: pointer;
+    transition: background 0.15s, box-shadow 0.15s;
+    position: relative;
   }
+  .sched-table td.time-cell:hover {
+    background: #e0f2fe;
+    box-shadow: inset 0 0 0 2px var(--primary);
+  }
+  .time-edit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 5px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+    transition: all 0.15s;
+  }
+  .sched-table td.time-cell:hover .time-edit-pill {
+    background: var(--primary);
+    color: #fff;
+  }
+  .day-banner-flex {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .rest-break-row td {
+    background: #fefce8;
+    color: #854d0e;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-align: center;
+    padding: 7px 12px;
+    border-top: 1px dashed #facc15;
+    border-bottom: 1px dashed #facc15;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .rest-break-row:hover td {
+    background: #fef08a;
+  }
+  .empty-slot {
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 9px;
+    min-height: 76px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: #94a3b8;
+    font-size: 0.76rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .empty-slot:hover {
+    border-color: var(--primary);
+    background: #f0f9ff;
+    color: var(--primary-dark);
+  }
+  .empty-slot .es-add {
+    font-size: 0.69rem;
+    font-weight: 700;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .empty-slot:hover .es-add {
+    opacity: 1;
+  }
+  .mc-edit-btn {
+    background: rgba(255,255,255,0.85);
+    border: 1px solid rgba(0,0,0,0.12);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 0.68rem;
+    cursor: pointer;
+    color: #334155;
+    transition: all 0.15s;
+  }
+  .mc-edit-btn:hover {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .mini-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .mini-mode-card {
+    border: 1.5px solid var(--border-strong);
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--surface-2);
+    transition: all 0.15s;
+  }
+  .mini-mode-card:hover {
+    border-color: var(--primary);
+  }
+  .mini-mode-card.active {
+    border-color: var(--primary);
+    background: var(--primary-light);
+    color: var(--primary-dark);
+    font-weight: 700;
+  }
+
   .time-start {
     font-size: 1.02rem;
     font-weight: 800;
@@ -1259,6 +1374,7 @@
         <option value="ALL">Tutti i turni</option>
       </select>
 
+      <button class="btn btn-primary btn-sm" onclick="openAddTurnModal()">➕ Inserisci Turno / Orario</button>
       <button class="btn btn-secondary btn-sm" onclick="renumberChronological()">🔄 Rinumera Gare</button>
       <button class="btn btn-success btn-sm" onclick="exportExcelOrCSV()">📥 Esporta Excel</button>
       <button class="btn btn-secondary btn-sm" onclick="copyTSV()">📋 Copia TSV</button>
@@ -1334,6 +1450,204 @@
     <div style="display:flex; justify-content:flex-end; gap:8px;">
       <button class="btn btn-secondary" onclick="closeImportModal()">Annulla</button>
       <button class="btn btn-primary" onclick="importFromTextarea()">Carica Dati</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- EDIT SLOT TIME MODAL -->
+<div class="modal-backdrop" id="editSlotModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="editSlotModalTitle">🕒 Modifica Orario Turno</h3>
+      <button class="close-btn" onclick="closeEditSlotModal()">×</button>
+    </div>
+    <input type="hidden" id="editSlotIdInput">
+
+    <div class="form-row-2" style="margin-bottom:12px;">
+      <div class="field-group">
+        <label class="field-label" for="editSlotStartInput">Ora di inizio:</label>
+        <input type="time" id="editSlotStartInput" class="input-box" oninput="updateEditSlotPreview()">
+        <div class="chip-row" style="margin-top:6px;">
+          <button type="button" class="chip" onclick="nudgeEditSlotStart(-15)">−15m</button>
+          <button type="button" class="chip" onclick="nudgeEditSlotStart(-5)">−5m</button>
+          <button type="button" class="chip" onclick="nudgeEditSlotStart(5)">+5m</button>
+          <button type="button" class="chip" onclick="nudgeEditSlotStart(15)">+15m</button>
+          <button type="button" class="chip" onclick="nudgeEditSlotStart(30)">+30m</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="editSlotDurInput">Durata turno (minuti):</label>
+        <input type="number" id="editSlotDurInput" class="input-box" min="5" max="240" oninput="updateEditSlotPreview()">
+        <div class="chip-row" style="margin-top:6px;">
+          <button type="button" class="chip" onclick="setEditSlotDur(40)">40'</button>
+          <button type="button" class="chip" onclick="setEditSlotDur(45)">45'</button>
+          <button type="button" class="chip" onclick="setEditSlotDur(50)">50'</button>
+          <button type="button" class="chip" onclick="setEditSlotDur(60)">60'</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="editBreakReasonWrap" class="field-group" style="display:none; margin-bottom:12px;">
+      <label class="field-label" for="editBreakReasonInput">Descrizione pausa:</label>
+      <input type="text" id="editBreakReasonInput" class="input-box">
+    </div>
+
+    <div id="editSlotPreviewBox" style="padding:10px 13px; border-radius:9px; background:#f0f9ff; border:1px solid #bae6fd; font-size:0.84rem; font-weight:700; color:#0369a1; margin-bottom:12px;">
+      Nuovo orario: 09:00 – 09:50
+    </div>
+
+    <label style="display:flex; align-items:center; gap:9px; font-size:0.85rem; font-weight:600; cursor:pointer; margin-bottom:16px;">
+      <input type="checkbox" id="editSlotCascadeCheck" checked style="width:17px; height:17px; accent-color:var(--primary);">
+      Scala a cascata anche tutti i turni successivi dello stesso giorno
+    </label>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+      <div id="editSlotDeleteWrap"></div>
+      <div style="display:flex; gap:8px; margin-left:auto;">
+        <button type="button" class="btn btn-secondary" onclick="closeEditSlotModal()">Annulla</button>
+        <button type="button" class="btn btn-primary" onclick="saveEditedSlot()">✓ Salva Orario</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD TURN / TIME SLOT MODAL -->
+<div class="modal-backdrop" id="addTurnModal">
+  <div class="modal-box" style="max-width:600px;">
+    <div class="modal-header">
+      <h3>➕ Inserisci Nuovo Turno / Fascia Oraria</h3>
+      <button class="close-btn" onclick="closeAddTurnModal()">×</button>
+    </div>
+
+    <div class="mini-mode-grid">
+      <div class="mini-mode-card active" id="addMode-matches" onclick="setAddTurnMode('matches')">
+        <div style="font-size:1.1rem; margin-bottom:2px;">🏐</div>
+        <div style="font-size:0.8rem;">Turno con Gare</div>
+      </div>
+      <div class="mini-mode-card" id="addMode-empty" onclick="setAddTurnMode('empty')">
+        <div style="font-size:1.1rem; margin-bottom:2px;">📋</div>
+        <div style="font-size:0.8rem;">Fascia Vuota (Slot)</div>
+      </div>
+      <div class="mini-mode-card" id="addMode-break" onclick="setAddTurnMode('break')">
+        <div style="font-size:1.1rem; margin-bottom:2px;">⏸️</div>
+        <div style="font-size:0.8rem;">Pausa / Riposo</div>
+      </div>
+    </div>
+
+    <div class="form-row-3" style="margin-bottom:14px;">
+      <div class="field-group">
+        <label class="field-label" for="addTurnDaySelect">Giorno:</label>
+        <select id="addTurnDaySelect" class="select-box" onchange="onAddTurnDayChange()"></select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="addTurnStartInput">Ora di inizio:</label>
+        <input type="time" id="addTurnStartInput" class="input-box" value="18:00">
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="addTurnDurInput">Durata (min):</label>
+        <input type="number" id="addTurnDurInput" class="input-box" value="50" min="5" max="240">
+      </div>
+    </div>
+
+    <!-- Fields for Mode: matches -->
+    <div id="addTurnMatchesFields" class="opt-box" style="margin-top:0; margin-bottom:14px;">
+      <div class="form-row-2" style="margin-bottom:10px;">
+        <div class="field-group">
+          <label class="field-label" for="addTurnGenderSelect">Categoria:</label>
+          <select id="addTurnGenderSelect" class="select-box">
+            <option value="women">Femminile</option>
+            <option value="men">Maschile</option>
+            <option value="mixed">Misto</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="addTurnCountInput">Numero gare da inserire:</label>
+          <input type="number" id="addTurnCountInput" class="input-box" value="2" min="1" max="16">
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label" for="addTurnLabelInput">Nome del Turno:</label>
+          <input type="text" id="addTurnLabelInput" class="input-box" value="Turno Extra / Spareggio" placeholder="Es. Spareggio, Recupero, Finale 5°/6°">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="addTurnEncounterInput">Descrizione incontro (prefisso):</label>
+          <input type="text" id="addTurnEncounterInput" class="input-box" value="Incontro Extra" placeholder="Es. Spareggio Pool">
+        </div>
+      </div>
+      <input type="hidden" id="addTurnTargetSlotId" value="">
+      <input type="hidden" id="addTurnTargetCourt" value="">
+    </div>
+
+    <!-- Fields for Mode: empty -->
+    <div id="addTurnEmptyFields" class="opt-box" style="display:none; margin-top:0; margin-bottom:14px;">
+      <div style="font-size:0.84rem; color:#334155;">
+        Verrà creata una nuova fascia oraria con <strong>tutti i campi liberi</strong>, pronta per trascinare le gare esistenti con il Drag &amp; Drop.
+      </div>
+    </div>
+
+    <!-- Fields for Mode: break -->
+    <div id="addTurnBreakFields" class="opt-box" style="display:none; margin-top:0; margin-bottom:14px;">
+      <div class="field-group">
+        <label class="field-label" for="addTurnBreakReasonInput">Titolo della pausa / interruzione:</label>
+        <input type="text" id="addTurnBreakReasonInput" class="input-box" value="Pausa Riposo / Riunione Tecnica">
+      </div>
+    </div>
+
+    <label id="addTurnShiftWrap" style="display:flex; align-items:center; gap:9px; font-size:0.85rem; font-weight:600; cursor:pointer; margin-bottom:16px;">
+      <input type="checkbox" id="addTurnShiftFollowingCheck" checked style="width:17px; height:17px; accent-color:var(--primary);">
+      Sposta in avanti i turni successivi dello stesso giorno per evitare sovrapposizioni
+    </label>
+
+    <div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button type="button" class="btn btn-secondary" onclick="closeAddTurnModal()">Annulla</button>
+      <button type="button" class="btn btn-primary" onclick="confirmAddTurn()">➕ Inserisci nella Griglia</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT SINGLE MATCH MODAL -->
+<div class="modal-backdrop" id="editMatchModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3 id="editMatchModalTitle">✏️ Modifica Dettagli Gara</h3>
+      <button class="close-btn" onclick="closeEditMatchModal()">×</button>
+    </div>
+    <input type="hidden" id="editMatchIdInput">
+
+    <div class="form-row-2" style="margin-bottom:12px;">
+      <div class="field-group">
+        <label class="field-label" for="editMatchGenderSelect">Categoria:</label>
+        <select id="editMatchGenderSelect" class="select-box">
+          <option value="women">Femminile</option>
+          <option value="men">Maschile</option>
+          <option value="mixed">Misto</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="editMatchCodeInput">Codice Gara:</label>
+        <input type="text" id="editMatchCodeInput" class="input-box">
+      </div>
+    </div>
+
+    <div class="field-group" style="margin-bottom:12px;">
+      <label class="field-label" for="editMatchTurnInput">Nome Turno:</label>
+      <input type="text" id="editMatchTurnInput" class="input-box">
+    </div>
+
+    <div class="field-group" style="margin-bottom:16px;">
+      <label class="field-label" for="editMatchEncounterInput">Incontro / Squadre:</label>
+      <input type="text" id="editMatchEncounterInput" class="input-box">
+    </div>
+
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <button type="button" class="btn btn-danger btn-sm" onclick="deleteSingleMatch()">🗑️ Elimina Gara</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeEditMatchModal()">Annulla</button>
+        <button type="button" class="btn btn-primary" onclick="saveEditedMatch()">✓ Salva Gara</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2663,13 +2977,23 @@ function getFilteredMatches() {
   });
 }
 
+function sortSlotsChronologically() {
+  state.slots.sort((a, b) => {
+    if (a.day !== b.day) return a.day - b.day;
+    if (a.startMin !== b.startMin) return a.startMin - b.startMin;
+    return (a.isRestBreak ? -1 : 0) - (b.isRestBreak ? -1 : 0);
+  });
+}
+
 function renderGridTable() {
   const table = document.getElementById('scheduleGridTable');
   const maxCourts = state.timing.courts;
   const gFilter = document.getElementById('genderFilterSelect').value;
   const tFilter = document.getElementById('turnFilterSelect').value;
 
-  let html = `<thead><tr><th>Orario</th>`;
+  sortSlotsChronologically();
+
+  let html = `<thead><tr><th>Orario <span style="font-weight:400; font-size:0.72rem; opacity:0.8;">(clicca per modificare)</span></th>`;
   for (let c = 1; c <= maxCourts; c++) {
     html += `<th>Campo ${c}</th>`;
   }
@@ -2679,7 +3003,15 @@ function renderGridTable() {
     if (state.selectedDayFilter !== 'ALL' && state.selectedDayFilter !== d) continue;
 
     const daySlots = state.slots.filter(s => s.day === d);
-    html += `<tr class="day-banner-row"><td colspan="${maxCourts + 1}">📅 GIORNO ${d} — Inizio ore ${state.timing.startTime} • Limite serale ${state.timing.endTime}</td></tr>`;
+    const firstStart = daySlots.length > 0 ? minToTime(daySlots[0].startMin) : state.timing.startTime;
+    const lastEnd = daySlots.length > 0 ? minToTime(daySlots[daySlots.length - 1].endMin) : state.timing.endTime;
+
+    html += `<tr class="day-banner-row"><td colspan="${maxCourts + 1}">
+      <div class="day-banner-flex">
+        <span>📅 GIORNO ${d} — Programma effettivo ${firstStart} – ${lastEnd} (limite impianto ${state.timing.endTime})</span>
+        <button type="button" class="btn btn-primary btn-sm" style="padding:4px 10px; font-size:0.76rem;" onclick="openAddTurnModal(${d})">+ Inserisci turno in Giorno ${d}</button>
+      </div>
+    </td></tr>`;
 
     if (daySlots.length === 0) {
       html += `<tr><td colspan="${maxCourts + 1}" style="text-align:center; padding:20px; color:var(--text-muted);">Nessuna gara programmata in questa giornata.</td></tr>`;
@@ -2688,7 +3020,7 @@ function renderGridTable() {
 
     daySlots.forEach(slot => {
       if (slot.isRestBreak) {
-        html += `<tr class="rest-break-row"><td colspan="${maxCourts + 1}">⏸️ ${minToTime(slot.startMin)} – ${minToTime(slot.endMin)} | ${slot.breakReason}</td></tr>`;
+        html += `<tr class="rest-break-row" onclick="openEditSlotModal('${slot.id}')" title="Clicca per modificare orario o rimuovere la pausa"><td colspan="${maxCourts + 1}">⏸️ ${minToTime(slot.startMin)} – ${minToTime(slot.endMin)} | ${slot.breakReason} <span style="margin-left:8px; text-decoration:underline; font-size:0.74rem;">✏️ Modifica</span></td></tr>`;
         return;
       }
 
@@ -2703,9 +3035,10 @@ function renderGridTable() {
       }
 
       html += `<tr>
-        <td class="time-cell">
+        <td class="time-cell" onclick="openEditSlotModal('${slot.id}')" title="Clicca per cambiare orario o durata di questo turno">
           <div class="time-start">${minToTime(slot.startMin)}</div>
           <div class="time-end">Fine: ${minToTime(slot.endMin)} (${slot.duration}')</div>
+          <div class="time-edit-pill">✏️ Orario</div>
         </td>`;
 
       for (let c = 1; c <= maxCourts; c++) {
@@ -2718,7 +3051,10 @@ function renderGridTable() {
         const match = slotMatches.find(m => m.court === c);
         if (!match) {
           html += `<td ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event, '${slot.id}', ${c})">
-            <div class="empty-slot">Slot libero</div>
+            <div class="empty-slot" onclick="openAddMatchInEmptySlot('${slot.id}', ${c})" title="Trascina qui una gara oppure clicca per inserirne una nuova">
+              <span>Slot libero</span>
+              <span class="es-add">+ Aggiungi gara</span>
+            </div>
           </td>`;
         } else {
           const dimmed = (gFilter !== 'ALL' && match.gender !== gFilter) || (tFilter !== 'ALL' && match.turnLabel !== tFilter);
@@ -2739,7 +3075,10 @@ function renderGridTable() {
                   <span class="mc-num">Gara #${String(match.num).padStart(2, '0')}</span>
                   <span class="mc-code">${match.code}</span>
                 </div>
-                <span class="mc-gender ${match.gender}">${getGenderDisplayName(match.gender)}</span>
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <span class="mc-gender ${match.gender}">${getGenderDisplayName(match.gender)}</span>
+                  <button type="button" class="mc-edit-btn" onclick="event.stopPropagation(); openEditMatchModal('${match.id}')" title="Modifica gara">✏️</button>
+                </div>
               </div>
               <div class="mc-turn">${match.turnLabel}</div>
               <div class="mc-teams">${match.encounter}</div>
@@ -2757,6 +3096,378 @@ function renderGridTable() {
 
   html += `</tbody>`;
   table.innerHTML = html;
+}
+
+// ==================== EDIT SLOT TIME MODAL ====================
+function openEditSlotModal(slotId) {
+  const slot = state.slots.find(s => s.id === slotId);
+  if (!slot) return;
+
+  document.getElementById('editSlotIdInput').value = slot.id;
+  document.getElementById('editSlotStartInput').value = minToTime(slot.startMin);
+  document.getElementById('editSlotDurInput').value = slot.duration;
+  document.getElementById('editSlotCascadeCheck').checked = true;
+
+  const breakWrap = document.getElementById('editBreakReasonWrap');
+  if (slot.isRestBreak) {
+    document.getElementById('editSlotModalTitle').textContent = `⏸️ Modifica Pausa (Giorno ${slot.day})`;
+    breakWrap.style.display = 'block';
+    document.getElementById('editBreakReasonInput').value = slot.breakReason || 'Pausa Riposo';
+  } else {
+    document.getElementById('editSlotModalTitle').textContent = `🕒 Modifica Orario Turno (Giorno ${slot.day})`;
+    breakWrap.style.display = 'none';
+  }
+
+  const slotMatches = state.matches.filter(m => m.slotId === slot.id);
+  const delWrap = document.getElementById('editSlotDeleteWrap');
+  if (slot.isRestBreak || slotMatches.length === 0) {
+    delWrap.innerHTML = `<button type="button" class="btn btn-danger btn-sm" onclick="deleteSlot('${slot.id}')">🗑️ Elimina ${slot.isRestBreak ? 'Pausa' : 'Fascia Vuota'}</button>`;
+  } else {
+    delWrap.innerHTML = `<span style="font-size:0.76rem; color:var(--text-muted);">${slotMatches.length} ${slotMatches.length === 1 ? 'gara presente' : 'gare presenti'}</span>`;
+  }
+
+  updateEditSlotPreview();
+  document.getElementById('editSlotModal').classList.add('open');
+}
+
+function closeEditSlotModal() {
+  document.getElementById('editSlotModal').classList.remove('open');
+}
+
+function nudgeEditSlotStart(deltaMin) {
+  const inp = document.getElementById('editSlotStartInput');
+  const cur = timeToMin(inp.value);
+  const next = Math.max(0, Math.min(23 * 60 + 45, cur + deltaMin));
+  inp.value = minToTime(next);
+  updateEditSlotPreview();
+}
+
+function setEditSlotDur(dur) {
+  document.getElementById('editSlotDurInput').value = dur;
+  updateEditSlotPreview();
+}
+
+function updateEditSlotPreview() {
+  const sMin = timeToMin(document.getElementById('editSlotStartInput').value);
+  const dur = Math.max(5, parseInt(document.getElementById('editSlotDurInput').value) || 50);
+  document.getElementById('editSlotPreviewBox').textContent =
+    `Nuovo orario fascia: ${minToTime(sMin)} – ${minToTime(sMin + dur)} (${dur} min)`;
+}
+
+function saveEditedSlot() {
+  const slotId = document.getElementById('editSlotIdInput').value;
+  const slot = state.slots.find(s => s.id === slotId);
+  if (!slot) return;
+
+  const newStart = timeToMin(document.getElementById('editSlotStartInput').value);
+  const newDur = Math.max(5, Math.min(240, parseInt(document.getElementById('editSlotDurInput').value) || 50));
+  const newEnd = newStart + newDur;
+  const cascade = document.getElementById('editSlotCascadeCheck').checked;
+
+  const oldStart = slot.startMin;
+  const oldEnd = slot.endMin;
+  const endDelta = newEnd - oldEnd;
+
+  slot.startMin = newStart;
+  slot.endMin = newEnd;
+  slot.duration = newDur;
+  if (slot.isRestBreak) {
+    slot.breakReason = document.getElementById('editBreakReasonInput').value.trim() || 'Pausa Riposo';
+  }
+
+  // Update matches inside this slot
+  state.matches.forEach(m => {
+    if (m.slotId === slot.id) {
+      m.startMin = newStart;
+      m.duration = newDur;
+      m.endMin = newEnd;
+    }
+  });
+
+  // Cascade shift subsequent slots on the same day if requested
+  if (cascade && endDelta !== 0) {
+    state.slots.forEach(s2 => {
+      if (s2.id !== slot.id && s2.day === slot.day && s2.startMin >= oldEnd) {
+        s2.startMin = Math.max(0, s2.startMin + endDelta);
+        s2.endMin = s2.startMin + s2.duration;
+        state.matches.forEach(m2 => {
+          if (m2.slotId === s2.id) {
+            m2.startMin = s2.startMin;
+            m2.endMin = s2.startMin + m2.duration;
+          }
+        });
+      }
+    });
+  }
+
+  sortSlotsChronologically();
+  renumberChronological(true);
+  closeEditSlotModal();
+  renderScheduleViews();
+  showToast(`✓ Orario aggiornato: ${minToTime(newStart)} – ${minToTime(newEnd)}`);
+}
+
+function deleteSlot(slotId) {
+  const slot = state.slots.find(s => s.id === slotId);
+  if (!slot) return;
+  const hasMatches = state.matches.some(m => m.slotId === slotId);
+  if (hasMatches) {
+    alert('Sposta o elimina prima le gare presenti in questa fascia.');
+    return;
+  }
+  state.slots = state.slots.filter(s => s.id !== slotId);
+  closeEditSlotModal();
+  renderScheduleViews();
+  showToast('🗑️ Fascia rimossa dalla griglia');
+}
+
+// ==================== ADD NEW TURN / SLOT MODAL ====================
+let currentAddTurnMode = 'matches';
+
+function setAddTurnMode(mode) {
+  currentAddTurnMode = mode;
+  ['matches', 'empty', 'break'].forEach(m => {
+    document.getElementById('addMode-' + m).classList.toggle('active', m === mode);
+  });
+  document.getElementById('addTurnMatchesFields').style.display = mode === 'matches' ? 'block' : 'none';
+  document.getElementById('addTurnEmptyFields').style.display = mode === 'empty' ? 'block' : 'none';
+  document.getElementById('addTurnBreakFields').style.display = mode === 'break' ? 'block' : 'none';
+}
+
+function openAddTurnModal(defaultDay = null, defaultStartMin = null) {
+  document.getElementById('addTurnTargetSlotId').value = '';
+  document.getElementById('addTurnTargetCourt').value = '';
+  document.getElementById('addTurnShiftWrap').style.display = 'flex';
+  document.getElementById('addTurnStartInput').disabled = false;
+  document.getElementById('addTurnDaySelect').disabled = false;
+
+  const daySel = document.getElementById('addTurnDaySelect');
+  daySel.innerHTML = '';
+  for (let d = 1; d <= state.timing.days; d++) {
+    daySel.innerHTML += `<option value="${d}">Giorno ${d}</option>`;
+  }
+
+  const chosenDay = defaultDay || (state.selectedDayFilter !== 'ALL' ? state.selectedDayFilter : 1);
+  daySel.value = String(chosenDay);
+
+  if (defaultStartMin !== null) {
+    document.getElementById('addTurnStartInput').value = minToTime(defaultStartMin);
+  } else {
+    onAddTurnDayChange();
+  }
+
+  document.getElementById('addTurnDurInput').value = state.timing.durBase;
+  document.getElementById('addTurnCountInput').value = Math.min(2, state.timing.courts);
+  document.getElementById('addTurnCountInput').max = state.timing.courts;
+
+  const gs = getActiveGenders();
+  document.getElementById('addTurnGenderSelect').value = gs[0] || 'women';
+
+  setAddTurnMode('matches');
+  document.getElementById('addTurnModal').classList.add('open');
+}
+
+function openAddMatchInEmptySlot(slotId, courtNum) {
+  const slot = state.slots.find(s => s.id === slotId);
+  if (!slot) return;
+  openAddTurnModal(slot.day, slot.startMin);
+  document.getElementById('addTurnTargetSlotId').value = slot.id;
+  document.getElementById('addTurnTargetCourt').value = String(courtNum);
+  document.getElementById('addTurnDurInput').value = slot.duration;
+  document.getElementById('addTurnCountInput').value = 1;
+  document.getElementById('addTurnStartInput').disabled = true;
+  document.getElementById('addTurnDaySelect').disabled = true;
+  document.getElementById('addTurnShiftWrap').style.display = 'none';
+}
+
+function onAddTurnDayChange() {
+  const d = parseInt(document.getElementById('addTurnDaySelect').value) || 1;
+  const daySlots = state.slots.filter(s => s.day === d);
+  if (daySlots.length > 0) {
+    const maxEnd = Math.max(...daySlots.map(s => s.endMin));
+    document.getElementById('addTurnStartInput').value = minToTime(maxEnd);
+  } else {
+    document.getElementById('addTurnStartInput').value = state.timing.startTime;
+  }
+}
+
+function closeAddTurnModal() {
+  document.getElementById('addTurnModal').classList.remove('open');
+}
+
+function confirmAddTurn() {
+  const targetSlotId = document.getElementById('addTurnTargetSlotId').value;
+  const targetCourt = parseInt(document.getElementById('addTurnTargetCourt').value) || 1;
+
+  // Case A: Adding 1 match directly into an existing free slot cell
+  if (targetSlotId) {
+    const slot = state.slots.find(s => s.id === targetSlotId);
+    if (!slot) return;
+    const gender = document.getElementById('addTurnGenderSelect').value;
+    const turnLabel = document.getElementById('addTurnLabelInput').value.trim() || 'Turno Extra';
+    const encPrefix = document.getElementById('addTurnEncounterInput').value.trim() || 'Incontro Extra';
+    const prefix = getGenderPrefix(gender);
+    const nextIdx = state.matches.filter(m => m.gender === gender).length + 1;
+    const mId = `m_${gender}_custom_${Date.now()}`;
+
+    state.matches.push({
+      id: mId,
+      num: 0,
+      code: `${prefix}-${String(nextIdx).padStart(2, '0')}`,
+      gender: gender,
+      phase: 'EXTRA',
+      turnCode: 'EXTRA',
+      turnLabel: turnLabel,
+      encounter: encPrefix,
+      duration: slot.duration,
+      isFinalStage: false,
+      parentMatchIds: [],
+      day: slot.day,
+      court: targetCourt,
+      slotId: slot.id,
+      startMin: slot.startMin,
+      endMin: slot.endMin
+    });
+
+    populateTurnFilter();
+    renumberChronological(true);
+    closeAddTurnModal();
+    renderScheduleViews();
+    showToast(`✓ Gara inserita nel Campo ${targetCourt} alle ${minToTime(slot.startMin)}`);
+    return;
+  }
+
+  // Case B: Inserting a new time row / turn on day d
+  const day = parseInt(document.getElementById('addTurnDaySelect').value) || 1;
+  const startMin = timeToMin(document.getElementById('addTurnStartInput').value);
+  const duration = Math.max(5, Math.min(240, parseInt(document.getElementById('addTurnDurInput').value) || 50));
+  const shiftFollowing = document.getElementById('addTurnShiftFollowingCheck').checked;
+
+  if (shiftFollowing) {
+    state.slots.forEach(s => {
+      if (s.day === day && s.startMin >= startMin) {
+        s.startMin += duration;
+        s.endMin += duration;
+        state.matches.forEach(m => {
+          if (m.slotId === s.id) {
+            m.startMin = s.startMin;
+            m.endMin = s.startMin + m.duration;
+          }
+        });
+      }
+    });
+  }
+
+  const newSlotId = `slot_custom_${Date.now()}`;
+
+  if (currentAddTurnMode === 'break') {
+    const reason = document.getElementById('addTurnBreakReasonInput').value.trim() || 'Pausa Programma';
+    state.slots.push({
+      id: newSlotId,
+      day: day,
+      startMin: startMin,
+      endMin: startMin + duration,
+      duration: duration,
+      isRestBreak: true,
+      breakReason: reason
+    });
+    sortSlotsChronologically();
+    closeAddTurnModal();
+    renderScheduleViews();
+    showToast(`✓ Pausa inserita alle ${minToTime(startMin)}`);
+    return;
+  }
+
+  const newSlot = {
+    id: newSlotId,
+    day: day,
+    startMin: startMin,
+    endMin: startMin + duration,
+    duration: duration,
+    courtsActive: state.timing.courts,
+    isRestBreak: false
+  };
+  state.slots.push(newSlot);
+
+  if (currentAddTurnMode === 'matches') {
+    const gender = document.getElementById('addTurnGenderSelect').value;
+    const count = Math.max(1, Math.min(state.timing.courts, parseInt(document.getElementById('addTurnCountInput').value) || 1));
+    const turnLabel = document.getElementById('addTurnLabelInput').value.trim() || 'Turno Extra';
+    const encPrefix = document.getElementById('addTurnEncounterInput').value.trim() || 'Incontro Extra';
+    const prefix = getGenderPrefix(gender);
+    let nextIdx = state.matches.filter(m => m.gender === gender).length;
+
+    for (let i = 0; i < count; i++) {
+      nextIdx++;
+      state.matches.push({
+        id: `m_${gender}_custom_${Date.now()}_${i}`,
+        num: 0,
+        code: `${prefix}-${String(nextIdx).padStart(2, '0')}`,
+        gender: gender,
+        phase: 'EXTRA',
+        turnCode: 'EXTRA',
+        turnLabel: turnLabel,
+        encounter: count > 1 ? `${encPrefix} ${i + 1}/${count}` : encPrefix,
+        duration: duration,
+        isFinalStage: false,
+        parentMatchIds: [],
+        day: day,
+        court: i + 1,
+        slotId: newSlotId,
+        startMin: startMin,
+        endMin: startMin + duration
+      });
+    }
+  }
+
+  sortSlotsChronologically();
+  populateTurnFilter();
+  renumberChronological(true);
+  closeAddTurnModal();
+  renderScheduleViews();
+  showToast(`✓ Nuovo turno inserito in Giorno ${day} alle ${minToTime(startMin)}`);
+}
+
+// ==================== EDIT SINGLE MATCH MODAL ====================
+function openEditMatchModal(matchId) {
+  const m = state.matches.find(x => x.id === matchId);
+  if (!m) return;
+  document.getElementById('editMatchIdInput').value = m.id;
+  document.getElementById('editMatchModalTitle').textContent = `✏️ Modifica Gara #${String(m.num).padStart(2, '0')}`;
+  document.getElementById('editMatchGenderSelect').value = m.gender;
+  document.getElementById('editMatchCodeInput').value = m.code;
+  document.getElementById('editMatchTurnInput').value = m.turnLabel;
+  document.getElementById('editMatchEncounterInput').value = m.encounter;
+  document.getElementById('editMatchModal').classList.add('open');
+}
+
+function closeEditMatchModal() {
+  document.getElementById('editMatchModal').classList.remove('open');
+}
+
+function saveEditedMatch() {
+  const mId = document.getElementById('editMatchIdInput').value;
+  const m = state.matches.find(x => x.id === mId);
+  if (!m) return;
+  m.gender = document.getElementById('editMatchGenderSelect').value;
+  m.code = document.getElementById('editMatchCodeInput').value.trim() || m.code;
+  m.turnLabel = document.getElementById('editMatchTurnInput').value.trim() || m.turnLabel;
+  m.encounter = document.getElementById('editMatchEncounterInput').value.trim() || m.encounter;
+
+  populateTurnFilter();
+  closeEditMatchModal();
+  renderScheduleViews();
+  showToast('✓ Dettagli gara aggiornati');
+}
+
+function deleteSingleMatch() {
+  const mId = document.getElementById('editMatchIdInput').value;
+  state.matches = state.matches.filter(x => x.id !== mId);
+  populateTurnFilter();
+  renumberChronological(true);
+  closeEditMatchModal();
+  renderScheduleViews();
+  showToast('🗑️ Gara eliminata');
 }
 
 // ==================== DRAG & DROP ====================
