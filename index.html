@@ -3637,51 +3637,624 @@ function renderSummaryTable() {
 // ==================== EXPORT & IMPORT ====================
 function exportExcelOrCSV() {
   if (state.matches.length === 0) generateTournamentSchedule();
+  computeRestViolations();
+  sortSlotsChronologically();
+  renumberChronological(true);
 
-  const headers = ['N_Gara', 'Codice', 'Giorno', 'Inizio', 'Fine', 'Campo', 'Categoria', 'Fase', 'Turno', 'Incontro', 'Durata_Min'];
-  const rows = state.matches.map(m => [
-    `Gara #${String(m.num).padStart(2, '0')}`,
-    m.code,
-    `Giorno ${m.day}`,
-    minToTime(m.startMin),
-    minToTime(m.endMin),
-    `Campo ${m.court}`,
-    getGenderDisplayName(m.gender),
-    m.phase,
-    m.turnLabel,
-    m.encounter,
-    m.duration
-  ]);
+  showToast('⏳ Generazione file Excel formattato in corso...');
 
-  // Try loading SheetJS dynamically for native .xlsx; fallback to clean CSV
-  if (window.XLSX) {
-    downloadXlsxWithSheetJS(headers, rows);
+  if (window.ExcelJS) {
+    downloadStyledExcelWithExcelJS();
     return;
   }
 
   const script = document.createElement('script');
-  script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
-  script.onload = () => downloadXlsxWithSheetJS(headers, rows);
-  script.onerror = () => downloadCSVFallback(headers, rows);
+  script.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+  script.onload = () => downloadStyledExcelWithExcelJS();
+  script.onerror = () => downloadStyledHTMLXlsFallback();
   document.head.appendChild(script);
 }
 
-function downloadXlsxWithSheetJS(headers, rows) {
-  const wb = window.XLSX.utils.book_new();
-  const ws = window.XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  window.XLSX.utils.book_append_sheet(wb, ws, 'Cronoprogramma_Gare');
-  window.XLSX.writeFile(wb, 'programmazione_gare_beach_volley.xlsx');
-  showToast('✓ File Excel (.xlsx) scaricato');
+async function downloadStyledExcelWithExcelJS() {
+  try {
+    const wb = new window.ExcelJS.Workbook();
+    wb.creator = 'Beach Volley Match Scheduler';
+    wb.created = new Date();
+
+    const maxCourts = state.timing.courts;
+    const gs = getActiveGenders();
+    const catSummaryText = gs.map(g => `${getGenderDisplayName(g)} (${state.categories[g].teams} sq.)`).join(' & ');
+    const metaSubtitle = `Categorie: ${catSummaryText}  •  Totale: ${state.matches.length} gare  •  ${state.timing.days} ${state.timing.days === 1 ? 'giorno' : 'giorni'}  •  ${maxCourts} campi  •  Riposo minimo: ${state.timing.minRest}'`;
+
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+      right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+    };
+
+    const genderStyles = {
+      women: {
+        fill: 'FFFDF2F8',
+        border: 'FFF472B6',
+        fontColor: 'FF831843',
+        badgeFill: 'FFFCE7F3'
+      },
+      men: {
+        fill: 'FFEFF6FF',
+        border: 'FF60A5FA',
+        fontColor: 'FF1E3A8A',
+        badgeFill: 'FFDBEAFE'
+      },
+      mixed: {
+        fill: 'FFF5F3FF',
+        border: 'FFA78BFA',
+        fontColor: 'FF4C1D95',
+        badgeFill: 'FFEDE9FE'
+      }
+    };
+
+    // =========================================================================
+    // FOGLIO 1: GRIGLIA ORARIA & CAMPI (LAYOUT VISIVO PER CAMPO E ORARIO)
+    // =========================================================================
+    const wsGrid = wb.addWorksheet('Griglia_Oraria_Campi', {
+      pageSetup: {
+        orientation: 'landscape',
+        paperSize: 9,
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0
+      },
+      views: [{ showGridLines: true }]
+    });
+
+    const totalGridCols = maxCourts + 1;
+    wsGrid.getColumn(1).width = 17;
+    for (let c = 2; c <= totalGridCols; c++) {
+      wsGrid.getColumn(c).width = 36;
+    }
+
+    // Banner Titolo
+    wsGrid.mergeCells(1, 1, 1, totalGridCols);
+    const gTitleCell = wsGrid.getCell(1, 1);
+    gTitleCell.value = '🏐 PROGRAMMAZIONE GARE BEACH VOLLEY — GRIGLIA ORARIA & CAMPI';
+    gTitleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+    gTitleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    gTitleCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsGrid.getRow(1).height = 32;
+
+    // Sottotitolo Riepilogo
+    wsGrid.mergeCells(2, 1, 2, totalGridCols);
+    const gSubCell = wsGrid.getCell(2, 1);
+    gSubCell.value = metaSubtitle;
+    gSubCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FFE0F2FE' } };
+    gSubCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    gSubCell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsGrid.getRow(2).height = 22;
+
+    // Legenda Colori Categorie
+    const legRow = wsGrid.getRow(3);
+    legRow.height = 20;
+    legRow.getCell(1).value = 'Legenda:';
+    legRow.getCell(1).font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF475569' } };
+    legRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'right' };
+
+    let legCol = 2;
+    gs.forEach(g => {
+      if (legCol <= totalGridCols) {
+        const st = genderStyles[g] || genderStyles.women;
+        const cLeg = legRow.getCell(legCol);
+        cLeg.value = `■ Categoria ${getGenderDisplayName(g)}`;
+        cLeg.font = { name: 'Calibri', size: 9, bold: true, color: { argb: st.fontColor } };
+        cLeg.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.fill } };
+        cLeg.alignment = { vertical: 'middle', horizontal: 'center' };
+        cLeg.border = {
+          top: { style: 'thin', color: { argb: st.border } },
+          bottom: { style: 'thin', color: { argb: st.border } },
+          left: { style: 'thin', color: { argb: st.border } },
+          right: { style: 'thin', color: { argb: st.border } }
+        };
+        legCol++;
+      }
+    });
+
+    let curRow = 5;
+
+    for (let d = 1; d <= state.timing.days; d++) {
+      const daySlots = state.slots.filter(s => s.day === d);
+      const firstStart = daySlots.length > 0 ? minToTime(daySlots[0].startMin) : state.timing.startTime;
+      const lastEnd = daySlots.length > 0 ? minToTime(daySlots[daySlots.length - 1].endMin) : state.timing.endTime;
+
+      // Banner Giorno
+      wsGrid.mergeCells(curRow, 1, curRow, totalGridCols);
+      const dayBanner = wsGrid.getCell(curRow, 1);
+      dayBanner.value = `📅 GIORNO ${d}   |   Fascia effettiva: ${firstStart} – ${lastEnd}   (Limite chiusura campi: ${state.timing.endTime})`;
+      dayBanner.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      dayBanner.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0284C7' } };
+      dayBanner.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+      wsGrid.getRow(curRow).height = 25;
+      curRow++;
+
+      // Intestazione Campi
+      const hdrRow = wsGrid.getRow(curRow);
+      hdrRow.height = 23;
+      const timeHdr = hdrRow.getCell(1);
+      timeHdr.value = 'ORARIO';
+      timeHdr.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      timeHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+      timeHdr.alignment = { vertical: 'middle', horizontal: 'center' };
+      timeHdr.border = thinBorder;
+
+      for (let c = 1; c <= maxCourts; c++) {
+        const cHdr = hdrRow.getCell(c + 1);
+        cHdr.value = `CAMPO ${c}`;
+        cHdr.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+        cHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+        cHdr.alignment = { vertical: 'middle', horizontal: 'center' };
+        cHdr.border = thinBorder;
+      }
+      curRow++;
+
+      if (daySlots.length === 0) {
+        wsGrid.mergeCells(curRow, 1, curRow, totalGridCols);
+        const emptyDayCell = wsGrid.getCell(curRow, 1);
+        emptyDayCell.value = 'Nessuna gara programmata in questa giornata.';
+        emptyDayCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+        emptyDayCell.alignment = { vertical: 'middle', horizontal: 'center' };
+        wsGrid.getRow(curRow).height = 24;
+        curRow += 2;
+        continue;
+      }
+
+      daySlots.forEach(slot => {
+        if (slot.isRestBreak) {
+          wsGrid.mergeCells(curRow, 1, curRow, totalGridCols);
+          const brkCell = wsGrid.getCell(curRow, 1);
+          brkCell.value = `⏸️  ${minToTime(slot.startMin)} – ${minToTime(slot.endMin)}   |   ${slot.breakReason}`;
+          brkCell.font = { name: 'Calibri', size: 9.5, bold: true, color: { argb: 'FF854D0E' } };
+          brkCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
+          brkCell.alignment = { vertical: 'middle', horizontal: 'center' };
+          for (let colI = 1; colI <= totalGridCols; colI++) {
+            wsGrid.getCell(curRow, colI).border = {
+              top: { style: 'thin', color: { argb: 'FFFACC15' } },
+              bottom: { style: 'thin', color: { argb: 'FFFACC15' } },
+              left: { style: 'thin', color: { argb: 'FFFACC15' } },
+              right: { style: 'thin', color: { argb: 'FFFACC15' } }
+            };
+          }
+          wsGrid.getRow(curRow).height = 22;
+          curRow++;
+          return;
+        }
+
+        const slotMatches = state.matches.filter(m => m.slotId === slot.id);
+        const rowObj = wsGrid.getRow(curRow);
+        rowObj.height = 56;
+
+        // Cella Orario
+        const tCell = rowObj.getCell(1);
+        tCell.value = `${minToTime(slot.startMin)}\nFine: ${minToTime(slot.endMin)}\n(${slot.duration}')`;
+        tCell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        tCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+        tCell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        tCell.border = thinBorder;
+
+        for (let c = 1; c <= maxCourts; c++) {
+          const cell = rowObj.getCell(c + 1);
+          const activeC = slot.courtsActive || maxCourts;
+
+          if (c > activeC) {
+            cell.value = 'Campo chiuso\n(fascia serale)';
+            cell.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF94A3B8' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+            cell.border = thinBorder;
+            continue;
+          }
+
+          const match = slotMatches.find(m => m.court === c);
+          if (!match) {
+            cell.value = '— Slot libero —';
+            cell.font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF94A3B8' } };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFFFF' } };
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            cell.border = thinBorder;
+          } else {
+            const st = genderStyles[match.gender] || genderStyles.women;
+            const isBadRest = match._restStatus === 'bad';
+            const restStr = isBadRest
+              ? `🚨 RIPOSO ${match._restMinutes}'`
+              : (match._restMinutes !== null && match._restMinutes < 500)
+                ? `✓ Riposo ${match._restMinutes}'`
+                : '1° turno';
+
+            cell.value = `Gara #${String(match.num).padStart(2, '0')} [${match.code}] • ${getGenderDisplayName(match.gender).toUpperCase()}\n${match.turnLabel}\n${match.encounter}  (${restStr})`;
+            cell.font = {
+              name: 'Calibri',
+              size: 9.5,
+              bold: false,
+              color: { argb: isBadRest ? 'FF991B1B' : st.fontColor }
+            };
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: isBadRest ? 'FFFEE2E2' : st.fill }
+            };
+            cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+            const bColor = isBadRest ? 'FFDC2626' : st.border;
+            const bStyle = isBadRest ? 'medium' : 'thin';
+            cell.border = {
+              top: { style: bStyle, color: { argb: bColor } },
+              bottom: { style: bStyle, color: { argb: bColor } },
+              left: { style: 'medium', color: { argb: bColor } },
+              right: { style: bStyle, color: { argb: bColor } }
+            };
+          }
+        }
+        curRow++;
+      });
+
+      curRow++; // Spazio tra giorni
+    }
+
+    // =========================================================================
+    // FOGLIO 2: CRONOPROGRAMMA GARE (ELENCO TABELLARE CON FILTRI E TOTALI)
+    // =========================================================================
+    const wsList = wb.addWorksheet('Cronoprogramma_Gare', {
+      pageSetup: {
+        orientation: 'landscape',
+        paperSize: 9,
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0
+      },
+      views: [{ state: 'frozen', ySplit: 4, showGridLines: true }]
+    });
+
+    const listWidths = [12, 11, 11, 10, 10, 12, 14, 11, 34, 38, 13, 18];
+    listWidths.forEach((w, idx) => { wsList.getColumn(idx + 1).width = w; });
+
+    wsList.mergeCells(1, 1, 1, 12);
+    const lTitle = wsList.getCell(1, 1);
+    lTitle.value = '📋 CRONOPROGRAMMA UFFICIALE GARE — ELENCO COMPLETO';
+    lTitle.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    lTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    lTitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsList.getRow(1).height = 30;
+
+    wsList.mergeCells(2, 1, 2, 12);
+    const lSub = wsList.getCell(2, 1);
+    lSub.value = metaSubtitle;
+    lSub.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FFE0F2FE' } };
+    lSub.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
+    lSub.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsList.getRow(2).height = 21;
+
+    const listHeaders = [
+      'N° Gara', 'Codice', 'Giorno', 'Inizio', 'Fine', 'Campo',
+      'Categoria', 'Fase', 'Turno di Gara', 'Incontro / Sviluppo', 'Durata (min)', 'Riposo Squadra'
+    ];
+    const lHdrRow = wsList.getRow(4);
+    lHdrRow.height = 24;
+    listHeaders.forEach((hText, idx) => {
+      const c = lHdrRow.getCell(idx + 1);
+      c.value = hText;
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+      c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+      c.border = thinBorder;
+    });
+
+    const startDataRow = 5;
+    state.matches.forEach((m, idx) => {
+      const rNum = startDataRow + idx;
+      const row = wsList.getRow(rNum);
+      row.height = 22;
+      const isEven = idx % 2 === 1;
+      const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
+      const st = genderStyles[m.gender] || genderStyles.women;
+
+      const restLabel = m._restStatus === 'bad'
+        ? `🚨 ${m._restMinutes} min (< ${state.timing.minRest}')`
+        : (m._restMinutes !== null && m._restMinutes < 500)
+          ? `✓ ${m._restMinutes} min`
+          : '1° turno';
+
+      const vals = [
+        `#${String(m.num).padStart(2, '0')}`,
+        m.code,
+        `Giorno ${m.day}`,
+        minToTime(m.startMin),
+        minToTime(m.endMin),
+        `Campo ${m.court}`,
+        getGenderDisplayName(m.gender),
+        m.phase,
+        m.turnLabel,
+        m.encounter,
+        m.duration,
+        restLabel
+      ];
+
+      vals.forEach((v, cIdx) => {
+        const cell = row.getCell(cIdx + 1);
+        cell.value = v;
+        cell.border = thinBorder;
+        cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+
+        if (cIdx === 0 || cIdx === 3) {
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        }
+        if (cIdx === 6) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: st.badgeFill } };
+          cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: st.fontColor } };
+        }
+        if (cIdx === 11) {
+          if (m._restStatus === 'bad') {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+            cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFDC2626' } };
+          } else if (m._restMinutes !== null && m._restMinutes < 500) {
+            cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF15803D' } };
+          } else {
+            cell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
+          }
+        }
+
+        if (cIdx === 8 || cIdx === 9) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        }
+      });
+    });
+
+    const endDataRow = startDataRow + state.matches.length - 1;
+    wsList.autoFilter = {
+      from: { row: 4, column: 1 },
+      to: { row: Math.max(4, endDataRow), column: 12 }
+    };
+
+    // Riga Totale
+    if (state.matches.length > 0) {
+      const totRowNum = endDataRow + 1;
+      const totRow = wsList.getRow(totRowNum);
+      totRow.height = 24;
+      for (let c = 1; c <= 12; c++) {
+        const cell = totRow.getCell(c);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.border = {
+          top: { style: 'medium', color: { argb: 'FF64748B' } },
+          bottom: { style: 'medium', color: { argb: 'FF64748B' } },
+          left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+        };
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      }
+      totRow.getCell(1).value = 'TOTALE';
+      totRow.getCell(2).value = { formula: `COUNTA(A${startDataRow}:A${endDataRow})` };
+      totRow.getCell(10).value = 'Minuti complessivi di gioco su tutti i campi:';
+      totRow.getCell(10).alignment = { vertical: 'middle', horizontal: 'right' };
+      totRow.getCell(11).value = { formula: `SUM(K${startDataRow}:K${endDataRow})` };
+      totRow.getCell(11).numFmt = '#,##0';
+    }
+
+    // =========================================================================
+    // FOGLIO 3: RIEPILOGO TURNI & CARICO CAMPI
+    // =========================================================================
+    const wsSum = wb.addWorksheet('Riepilogo_Turni_Campi', {
+      pageSetup: { orientation: 'portrait', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+    });
+    [42, 16, 20, 18, 22].forEach((w, i) => { wsSum.getColumn(i + 1).width = w; });
+
+    wsSum.mergeCells(1, 1, 1, 5);
+    const sTitle = wsSum.getCell(1, 1);
+    sTitle.value = '📊 RIEPILOGO TURNI DI GARA & CARICO CAMPI';
+    sTitle.font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+    sTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
+    sTitle.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsSum.getRow(1).height = 30;
+
+    // Sezione 1: Turni
+    wsSum.mergeCells(3, 1, 3, 5);
+    const sec1 = wsSum.getCell(3, 1);
+    sec1.value = '1. DISTRIBUZIONE GARE PER CATEGORIA E TURNO';
+    sec1.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0369A1' } };
+    sec1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+    sec1.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsSum.getRow(3).height = 23;
+
+    const tHdrs = ['Categoria & Turno di Gara', 'N° Gare', 'Durata Unitaria (min)', 'Minuti Totali', 'Giornata'];
+    const tHdrRow = wsSum.getRow(4);
+    tHdrRow.height = 22;
+    tHdrs.forEach((h, i) => {
+      const c = tHdrRow.getCell(i + 1);
+      c.value = h;
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+      c.alignment = { vertical: 'middle', horizontal: i === 0 ? 'left' : 'center' };
+      c.border = thinBorder;
+    });
+
+    const turnStats = {};
+    state.matches.forEach(m => {
+      const key = `${getGenderDisplayName(m.gender)} — ${m.turnLabel}`;
+      if (!turnStats[key]) turnStats[key] = { count: 0, days: new Set(), dur: m.duration, mins: 0 };
+      turnStats[key].count++;
+      turnStats[key].mins += m.duration;
+      turnStats[key].days.add('Giorno ' + m.day);
+    });
+
+    let rS = 5;
+    const turnEntries = Object.entries(turnStats);
+    turnEntries.forEach(([k, v], idx) => {
+      const row = wsSum.getRow(rS);
+      row.height = 21;
+      const bg = idx % 2 === 1 ? 'FFF8FAFC' : 'FFFFFFFF';
+      const vals = [k, v.count, v.dur, v.mins, [...v.days].join(', ')];
+      vals.forEach((val, ci) => {
+        const cell = row.getCell(ci + 1);
+        cell.value = val;
+        cell.font = { name: 'Calibri', size: 10, bold: ci === 0, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        cell.alignment = { vertical: 'middle', horizontal: ci === 0 ? 'left' : 'center' };
+        cell.border = thinBorder;
+      });
+      rS++;
+    });
+
+    if (turnEntries.length > 0) {
+      const tTot = wsSum.getRow(rS);
+      tTot.height = 23;
+      for (let c = 1; c <= 5; c++) {
+        const cell = tTot.getCell(c);
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+        cell.border = thinBorder;
+        cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'center' };
+      }
+      tTot.getCell(1).value = 'TOTALE TORNEO';
+      tTot.getCell(2).value = { formula: `SUM(B5:B${rS - 1})` };
+      tTot.getCell(3).value = '—';
+      tTot.getCell(4).value = { formula: `SUM(D5:D${rS - 1})` };
+      tTot.getCell(5).value = `${state.timing.days} ${state.timing.days === 1 ? 'giorno' : 'giorni'}`;
+      rS += 2;
+    }
+
+    // Sezione 2: Campi
+    wsSum.mergeCells(rS, 1, rS, 5);
+    const sec2 = wsSum.getCell(rS, 1);
+    sec2.value = '2. UTILIZZO E CARICO DI LAVORO PER CAMPO';
+    sec2.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0369A1' } };
+    sec2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+    sec2.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+    wsSum.getRow(rS).height = 23;
+    rS++;
+
+    const cHdrs = ['Campo di Gioco', 'Gare Assegnate', 'Minuti Totali', 'Ore di Gioco', 'Quota Carico (%)'];
+    const cHdrRow = wsSum.getRow(rS);
+    cHdrRow.height = 22;
+    cHdrs.forEach((h, i) => {
+      const c = cHdrRow.getCell(i + 1);
+      c.value = h;
+      c.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF334155' } };
+      c.alignment = { vertical: 'middle', horizontal: i === 0 ? 'left' : 'center' };
+      c.border = thinBorder;
+    });
+    rS++;
+
+    const courtStartRow = rS;
+    const courtEndRow = courtStartRow + maxCourts - 1;
+    for (let c = 1; c <= maxCourts; c++) {
+      const cMatches = state.matches.filter(m => m.court === c);
+      const mins = cMatches.reduce((s, m) => s + m.duration, 0);
+      const row = wsSum.getRow(rS);
+      row.height = 21;
+      const bg = (c % 2 === 0) ? 'FFF8FAFC' : 'FFFFFFFF';
+
+      const vals = [
+        `Campo ${c}`,
+        cMatches.length,
+        mins,
+        { formula: `ROUND(C${rS}/60, 1)` },
+        { formula: `IF($B$${courtEndRow + 1}>0, B${rS}/$B$${courtEndRow + 1}, 0)` }
+      ];
+      vals.forEach((val, ci) => {
+        const cell = row.getCell(ci + 1);
+        cell.value = val;
+        cell.font = { name: 'Calibri', size: 10, bold: ci === 0, color: { argb: 'FF0F172A' } };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: bg } };
+        cell.alignment = { vertical: 'middle', horizontal: ci === 0 ? 'left' : 'center' };
+        cell.border = thinBorder;
+        if (ci === 3) cell.numFmt = '0.0';
+        if (ci === 4) cell.numFmt = '0.0%';
+      });
+      rS++;
+    }
+
+    const cTot = wsSum.getRow(rS);
+    cTot.height = 23;
+    for (let c = 1; c <= 5; c++) {
+      const cell = cTot.getCell(c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+      cell.border = thinBorder;
+      cell.alignment = { vertical: 'middle', horizontal: c === 1 ? 'left' : 'center' };
+    }
+    cTot.getCell(1).value = 'TOTALE CAMPI';
+    cTot.getCell(2).value = { formula: `SUM(B${courtStartRow}:B${courtEndRow})` };
+    cTot.getCell(3).value = { formula: `SUM(C${courtStartRow}:C${courtEndRow})` };
+    cTot.getCell(4).value = { formula: `SUM(D${courtStartRow}:D${courtEndRow})` };
+    cTot.getCell(4).numFmt = '0.0';
+    cTot.getCell(5).value = 1;
+    cTot.getCell(5).numFmt = '0.0%';
+
+    // Genera e scarica il file .xlsx
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'programmazione_gare_beach_volley.xlsx';
+    a.click();
+    showToast('✓ File Excel (.xlsx) formattato scaricato (3 fogli)');
+  } catch (err) {
+    console.error('Errore generazione ExcelJS:', err);
+    downloadStyledHTMLXlsFallback();
+  }
 }
 
-function downloadCSVFallback(headers, rows) {
-  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+function downloadStyledHTMLXlsFallback() {
+  const maxCourts = state.timing.courts;
+  let htmlTable = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+  <head><meta charset="UTF-8"><style>
+    body { font-family: Calibri, Arial, sans-serif; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; font-size: 11pt; vertical-align: middle; }
+    .title { background: #0f172a; color: #ffffff; font-size: 14pt; font-weight: bold; }
+    .day { background: #0284c7; color: #ffffff; font-size: 12pt; font-weight: bold; }
+    .hdr { background: #1e293b; color: #ffffff; font-weight: bold; text-align: center; }
+    .time { background: #f1f5f9; font-weight: bold; text-align: center; }
+    .women { background: #fdf2f8; color: #831843; }
+    .men { background: #eff6ff; color: #1e3a8a; }
+    .mixed { background: #f5f3ff; color: #4c1d95; }
+    .brk { background: #fef9c3; color: #854d0e; font-weight: bold; text-align: center; }
+  </style></head><body><table>
+  <tr><td colspan="${maxCourts + 1}" class="title">🏐 PROGRAMMAZIONE GARE BEACH VOLLEY</td></tr>`;
+
+  for (let d = 1; d <= state.timing.days; d++) {
+    htmlTable += `<tr><td colspan="${maxCourts + 1}" class="day">📅 GIORNO ${d}</td></tr><tr><th class="hdr">Orario</th>`;
+    for (let c = 1; c <= maxCourts; c++) htmlTable += `<th class="hdr">Campo ${c}</th>`;
+    htmlTable += `</tr>`;
+
+    state.slots.filter(s => s.day === d).forEach(slot => {
+      if (slot.isRestBreak) {
+        htmlTable += `<tr><td colspan="${maxCourts + 1}" class="brk">⏸️ ${minToTime(slot.startMin)} – ${minToTime(slot.endMin)} | ${slot.breakReason}</td></tr>`;
+        return;
+      }
+      htmlTable += `<tr><td class="time">${minToTime(slot.startMin)} – ${minToTime(slot.endMin)}</td>`;
+      const sMatches = state.matches.filter(m => m.slotId === slot.id);
+      for (let c = 1; c <= maxCourts; c++) {
+        const m = sMatches.find(x => x.court === c);
+        if (!m) {
+          htmlTable += `<td style="color:#94a3b8; text-align:center;">Slot libero</td>`;
+        } else {
+          htmlTable += `<td class="${m.gender}"><strong>Gara #${String(m.num).padStart(2, '0')} [${m.code}]</strong> - ${getGenderDisplayName(m.gender)}<br>${m.turnLabel}<br><em>${m.encounter}</em></td>`;
+        }
+      }
+      htmlTable += `</tr>`;
+    });
+  }
+  htmlTable += `</table></body></html>`;
+
+  const blob = new Blob(['\uFEFF' + htmlTable], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'programmazione_gare_beach_volley.csv';
+  a.download = 'programmazione_gare_beach_volley.xls';
   a.click();
-  showToast('✓ File CSV scaricato');
+  showToast('✓ File Excel formattato (.xls) scaricato');
 }
 
 function copyTSV() {
